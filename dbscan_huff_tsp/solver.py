@@ -6,12 +6,14 @@ Idea:
     3. Cada clúster: si es lo bastante pequeño se resuelve con un solver exacto;
        si es demasiado grande, se vuelve a hacer clustering sobre él (recursión).
 
-Para unir los clústeres en un solo tour:
-    * el orden de visita de los clústeres se obtiene resolviendo (también de forma
-      exacta, o recursiva si son muchos) un TSP sobre sus centroides;
-    * entre clústeres consecutivos se conecta el par de nodos más cercano, lo que
-      fija un nodo de entrada y uno de salida por clúster;
-    * dentro de cada clúster se resuelve el camino hamiltoniano entrada -> salida.
+Para unir los clústeres en un solo tour hay dos variantes (parámetro ``join``):
+    * ``"merge"`` (por defecto): cada clúster hoja se resuelve como tour cerrado
+      óptimo y los tours se fusionan quitando una arista de cada uno y
+      reconectándolos de la forma más barata.
+    * ``"path"``: el orden de visita de los clústeres se obtiene resolviendo un TSP
+      sobre sus centroides; entre clústeres consecutivos se conecta el par de nodos
+      más cercano (nodo de entrada y de salida de cada clúster) y dentro de cada
+      clúster se resuelve el camino hamiltoniano óptimo entrada -> salida.
 """
 from __future__ import annotations
 
@@ -98,6 +100,7 @@ class DBSCANHuffTSP:
         ``partition_dbscan_huff``).
     huff_lambda, huff_alpha, huff_dist, huff_mode : modelo de Huff.
     partition : ``"dbscan_huff"`` (el método) o ``"kmeans"`` (ablación).
+    join : ``"merge"`` o ``"path"``; cómo se unen los clústeres (ver arriba).
     round_dist : resolver los subproblemas con distancias redondeadas (TSPLIB EUC_2D).
     """
 
@@ -105,9 +108,7 @@ class DBSCANHuffTSP:
                  max_frac: float = 0.75, huff_lambda: float = 2.0, huff_alpha: float = 1.0,
                  huff_dist: str = "centroid", huff_mode: str = "argmax",
                  partition: str = "dbscan_huff", round_dist: bool = False,
-                 milp_time_limit: float = 60.0, seed: int = 0,
-                 eps_rule: str = "largest", min_cluster_frac: float = 0.0,
-                 join: str = "path"):
+                 join: str = "merge", milp_time_limit: float = 60.0, seed: int = 0):
         if max_exact < 3:
             raise ValueError("max_exact debe ser >= 3")
         self.max_exact = max_exact
@@ -122,8 +123,6 @@ class DBSCANHuffTSP:
         self.round_dist = round_dist
         self.milp_time_limit = milp_time_limit
         self.seed = seed
-        self.eps_rule = eps_rule
-        self.min_cluster_frac = min_cluster_frac
         self.join = join
 
     # ------------------------------------------------------------------ API
@@ -224,12 +223,9 @@ class DBSCANHuffTSP:
         if self.partition == "dbscan_huff":
             lab, info = partition_dbscan_huff(
                 P, self.min_samples, self.max_frac, self.huff_lambda, self.huff_alpha,
-                self.huff_dist, self.huff_mode, self._rng, self.seed,
-                self.eps_rule, self.min_cluster_frac)
+                self.huff_dist, self.huff_mode, self._rng, self.seed)
         elif self.partition == "kmeans":
             lab, info = partition_kmeans(P, min(self.max_exact, -(-n // self.max_exact)), self.seed)
-        elif self.partition == "kmeans2":
-            lab, info = partition_kmeans(P, 2, self.seed)
         else:
             raise ValueError(f"partition desconocida: {self.partition}")
         st["t_cluster"] += time.perf_counter() - t0

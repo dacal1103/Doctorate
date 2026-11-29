@@ -52,7 +52,7 @@ def fig_methods(main, out):
     ax.set_title(f"Gap medio por método ({main.instance.nunique()} instancias)", loc="left",
                  fontsize=14, fontweight="bold")
     handles = [plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color=GRAY)]
-    ax.legend(handles, ["Método propuesto", "Referencias"], frameon=False, loc="lower right")
+    ax.legend(handles, ["Método propuesto", "Referencias"], frameon=False, loc="upper right")
     fig.tight_layout()
     fig.savefig(out)
     plt.close(fig)

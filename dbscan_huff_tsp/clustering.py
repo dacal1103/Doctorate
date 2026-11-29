@@ -79,8 +79,7 @@ def _bisect(X, seed: int):
 def partition_dbscan_huff(X, min_samples: int = 4, max_frac: float = 0.75,
                           lam: float = 2.0, alpha: float = 1.0,
                           huff_dist: str = "centroid", huff_mode: str = "argmax",
-                          rng=None, seed: int = 0, eps_rule: str = "largest",
-                          min_cluster_frac: float = 0.0):
+                          rng=None, seed: int = 0):
     """Parte ``X`` en >= 2 grupos con DBSCAN + Huff.
 
     ``eps`` se elige de forma adaptativa: se recorren cuantiles de la k-distancia
@@ -95,34 +94,19 @@ def partition_dbscan_huff(X, min_samples: int = 4, max_frac: float = 0.75,
     for ms in range(min(min_samples, n), 1, -1):
         kd = _kdist(X, ms)
         last = None
-        best = None
         for eps in np.quantile(kd, EPS_QUANTILES):
             if eps <= 0 or eps == last:
                 continue
             last = eps
             raw = DBSCAN(eps=eps, min_samples=ms).fit(X).labels_
-            if min_cluster_frac > 0 and raw.max() >= 1:
-                # clústeres "satélite" demasiado pequeños se tratan como ruido
-                sizes = np.bincount(raw[raw >= 0])
-                small = sizes < min_cluster_frac * n
-                if small.any() and (~small).any():
-                    remap = np.full(len(sizes), -1)
-                    remap[~small] = np.arange(int((~small).sum()))
-                    raw = np.where(raw >= 0, remap[np.maximum(raw, 0)], -1)
             k = int(raw.max()) + 1
             if k < 2:
                 continue
             n_noise = int((raw == -1).sum())
             lab = huff_assign(X, raw, lam, alpha, huff_dist, huff_mode, rng) if n_noise else raw
             if np.bincount(lab, minlength=k).max() <= max_frac * n:
-                cand = (lab, {"method": "dbscan", "eps": float(eps), "min_samples": ms,
-                              "k": k, "noise": n_noise})
-                if eps_rule == "largest":
-                    return cand
-                if best is None or k > best[1]["k"]:
-                    best = cand
-        if best is not None:
-            return best
+                return lab, {"method": "dbscan", "eps": float(eps), "min_samples": ms,
+                             "k": k, "noise": n_noise}
     lab, method = _bisect(X, seed)
     return lab, {"method": method, "eps": None, "min_samples": None, "k": 2, "noise": 0}
 
