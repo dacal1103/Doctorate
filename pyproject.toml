@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dbscan-huff-tsp"
+version = "0.1.0"
+description = "Metaheurística de descomposición recursiva DBSCAN + Huff + solver exacto para el TSP"
+requires-python = ">=3.10"
+dependencies = ["numpy", "scipy>=1.9", "scikit-learn"]
+
+[project.optional-dependencies]
+bench = ["elkai", "matplotlib", "pandas", "pytest"]
+
+[tool.setuptools]
+packages = ["dbscan_huff_tsp"]
