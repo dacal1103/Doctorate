@@ -25,7 +25,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 from scipy.spatial.distance import cdist
 
-from .clustering import partition_dbscan_huff, partition_kmeans
+from .clustering import partition_dbscan_huff, partition_kmeans, partition_som_rbf
 from .exact import solve_exact
 
 
@@ -99,7 +99,13 @@ class DBSCANHuffTSP:
     min_samples, max_frac : parámetros de DBSCAN (eps es adaptativo, ver
         ``partition_dbscan_huff``).
     huff_lambda, huff_alpha, huff_dist, huff_mode : modelo de Huff.
-    partition : ``"dbscan_huff"`` (el método) o ``"kmeans"`` (ablación).
+    partition : ``"dbscan_huff"``, ``"som_rbf"`` (SOM + función radial) o ``"kmeans"``
+        (referencia).
+    som_units : nº máximo de neuronas del SOM en cada nivel (``partition="som_rbf"``).
+    som_min_hits : una neurona es una "concentración" si tiene al menos esta fracción
+        del número medio de nodos por neurona; las demás se disuelven.
+    rbf_width : anchura de la función radial con la que se reasignan los nodos de las
+        neuronas disueltas (``"cluster"`` o ``"common"``).
     join : ``"merge"`` o ``"path"``; cómo se unen los clústeres (ver arriba).
     round_dist : resolver los subproblemas con distancias redondeadas (TSPLIB EUC_2D).
     """
@@ -108,7 +114,8 @@ class DBSCANHuffTSP:
                  max_frac: float = 0.75, huff_lambda: float = 2.0, huff_alpha: float = 1.0,
                  huff_dist: str = "centroid", huff_mode: str = "argmax",
                  partition: str = "dbscan_huff", round_dist: bool = False,
-                 join: str = "merge", milp_time_limit: float = 60.0, seed: int = 0):
+                 join: str = "merge", milp_time_limit: float = 60.0, seed: int = 0,
+                 som_units: int = 9, som_min_hits: float = 0.5, rbf_width: str = "cluster"):
         if max_exact < 3:
             raise ValueError("max_exact debe ser >= 3")
         self.max_exact = max_exact
@@ -124,6 +131,9 @@ class DBSCANHuffTSP:
         self.milp_time_limit = milp_time_limit
         self.seed = seed
         self.join = join
+        self.som_units = som_units
+        self.som_min_hits = som_min_hits
+        self.rbf_width = rbf_width
 
     # ------------------------------------------------------------------ API
     def solve(self, coords) -> Result:
@@ -224,6 +234,10 @@ class DBSCANHuffTSP:
             lab, info = partition_dbscan_huff(
                 P, self.min_samples, self.max_frac, self.huff_lambda, self.huff_alpha,
                 self.huff_dist, self.huff_mode, self._rng, self.seed)
+        elif self.partition == "som_rbf":
+            lab, info = partition_som_rbf(
+                P, min(self.som_units, -(-n // self.max_exact)), self.som_min_hits,
+                self.rbf_width, self.seed)
         elif self.partition == "kmeans":
             lab, info = partition_kmeans(P, min(self.max_exact, -(-n // self.max_exact)), self.seed)
         else:

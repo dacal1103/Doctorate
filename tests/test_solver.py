@@ -4,7 +4,8 @@ from scipy.spatial.distance import cdist
 
 from dbscan_huff_tsp import DBSCANHuffTSP, tour_length
 from dbscan_huff_tsp.baselines import nearest_neighbor, two_opt
-from dbscan_huff_tsp.clustering import huff_assign, partition_dbscan_huff
+from dbscan_huff_tsp.clustering import (huff_assign, partition_dbscan_huff, partition_som_rbf,
+                                        rbf_assign, train_som)
 from dbscan_huff_tsp.exact import held_karp
 
 
@@ -26,7 +27,7 @@ def instances():
 
 
 @pytest.mark.parametrize("name", list(instances()))
-@pytest.mark.parametrize("partition", ["dbscan_huff", "kmeans"])
+@pytest.mark.parametrize("partition", ["dbscan_huff", "som_rbf", "kmeans"])
 @pytest.mark.parametrize("join", ["merge", "path"])
 def test_tour_is_valid_permutation(name, partition, join):
     X = instances()[name]
@@ -115,3 +116,37 @@ def test_merge_of_two_tours_is_the_cheapest_edge_exchange():
             for a in range(nA) for b in range(nB) for d in (1, -1)
             for s in [np.concatenate([B[b + 1:], B[:b + 1]])])
         assert tour_length(X, merged) == pytest.approx(best)
+
+
+def test_som_is_deterministic_and_finds_separated_blobs():
+    rng = np.random.default_rng(8)
+    centers = np.array([[0, 0], [10, 0], [0, 10], [10, 10]], dtype=float)
+    X = np.vstack([c + rng.normal(scale=0.3, size=(50, 2)) for c in centers])
+    W1, b1 = train_som(X, 4)
+    W2, b2 = train_som(X, 4)
+    assert np.array_equal(W1, W2) and np.array_equal(b1, b2)
+    lab, info = partition_som_rbf(X, 4)
+    assert info["method"] == "som" and info["k"] == 4
+    assert all(len(set(lab[i * 50:(i + 1) * 50])) == 1 for i in range(4))
+
+
+def test_som_dissolves_small_neurons_and_reassigns_their_points():
+    rng = np.random.default_rng(9)
+    X = np.vstack([rng.normal(scale=0.2, size=(60, 2)),
+                   [8.0, 0.0] + rng.normal(scale=0.2, size=(60, 2)),
+                   rng.uniform(-2, 10, size=(12, 2))])
+    lab0, info0 = partition_som_rbf(X, 9, min_hits=0.0)
+    lab1, info1 = partition_som_rbf(X, 9, min_hits=1.0)
+    assert info0["noise"] == 0
+    assert info1["noise"] > 0 and info1["k"] < info0["k"]
+    assert lab1.min() == 0 and sorted(set(lab1)) == list(range(info1["k"]))
+
+
+def test_rbf_width_changes_which_concentration_is_closest():
+    # Concentración compacta en x=0 y extensa en x=10; punto suelto en x=3.
+    tight = np.column_stack([np.linspace(-0.1, 0.1, 20), np.zeros(20)])
+    wide = np.column_stack([np.linspace(7, 13, 20), np.zeros(20)])
+    X = np.vstack([tight, wide, [[3.0, 0.0]]])
+    lab = np.array([0] * 20 + [1] * 20 + [-1])
+    assert rbf_assign(X, lab, "common")[-1] == 0   # el centro más cercano
+    assert rbf_assign(X, lab, "cluster")[-1] == 1  # la extensa "alcanza" más lejos

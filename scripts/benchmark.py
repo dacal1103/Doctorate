@@ -1,16 +1,19 @@
-"""Benchmark de la metaheurística DBSCAN + Huff + solver exacto.
+"""Benchmark de las metaheurísticas de descomposición (DBSCAN + Huff, SOM + RBF).
 
 Experimentos (columna ``exp`` del CSV):
-    main        método y referencias, una fila por instancia
+    main        métodos y referencias, una fila por instancia
     max_exact   sensibilidad al tamaño máximo de clúster resuelto de forma exacta
     huff        sensibilidad al modelo de Huff (lambda y tipo de distancia)
     stochastic  Huff estocástico (sorteo según P_ij), varias semillas
+    som         sensibilidad del SOM + RBF (neuronas, umbral de concentración, anchura)
 
 Uso:
     python scripts/benchmark.py --data data/tsplib data/synthetic --out results/benchmark.csv
+    python scripts/benchmark.py --only SOM --append     # solo los métodos que contienen "SOM"
 """
 import argparse
 import json
+import re
 import time
 from pathlib import Path
 
@@ -25,6 +28,9 @@ from dbscan_huff_tsp.tsplib import load_tsplib
 MAX_EXACT = (5, 8, 12, 16, 25, 40, 60)
 LAMBDAS = (1.0, 2.0, 4.0, float("inf"))
 N_SEEDS = 30
+SOM = dict(join="merge", partition="som_rbf")
+SOM_UNITS = (4, 9, 16, 25)
+SOM_MIN_HITS = (0.0, 0.5, 1.0)
 
 
 def tasks():
@@ -33,6 +39,8 @@ def tasks():
         ("main", "DBSCAN+Huff (fusión)", dict(join="merge"), False),
         ("main", "DBSCAN+Huff (camino)", dict(join="path"), False),
         ("main", "DBSCAN+Huff (fusión) + 2-opt", dict(join="merge"), True),
+        ("main", "SOM+RBF (fusión)", SOM, False),
+        ("main", "SOM+RBF (fusión) + 2-opt", SOM, True),
         ("main", "k-means (fusión)", dict(join="merge", partition="kmeans"), False),
         ("main", "NN", None, False),
         ("main", "NN + 2-opt", None, True),
@@ -40,6 +48,7 @@ def tasks():
     ]
     for m in MAX_EXACT:
         t.append(("max_exact", "DBSCAN+Huff (fusión)", dict(join="merge", max_exact=m), False))
+        t.append(("max_exact", "SOM+RBF (fusión)", dict(**SOM, max_exact=m), False))
         t.append(("max_exact", "k-means (fusión)", dict(join="merge", partition="kmeans", max_exact=m), False))
     for lam in LAMBDAS:
         for dist in ("centroid", "nearest"):
@@ -48,6 +57,12 @@ def tasks():
     for seed in range(N_SEEDS):
         t.append(("stochastic", "DBSCAN+Huff (fusión), Huff estocástico",
                   dict(join="merge", huff_mode="sample", seed=seed), False))
+    for units in SOM_UNITS:
+        for hits in SOM_MIN_HITS:
+            for width in ("cluster", "common"):
+                t.append(("som", "SOM+RBF (fusión)",
+                          dict(**SOM, som_units=units, som_min_hits=hits, rbf_width=width), False))
+    t.append(("som", "SOM+RBF (camino)", dict(partition="som_rbf", join="path"), False))
     return t
 
 
@@ -61,7 +76,8 @@ def run(path, ref, exp, method, kw, polish):
         tour, st = res.tour, res.stats
         row.update(
             max_exact=solver.max_exact, huff_lambda=solver.huff_lambda,
-            huff_dist=solver.huff_dist, seed=solver.seed, leaves=st["leaves"],
+            huff_dist=solver.huff_dist, seed=solver.seed, som_units=solver.som_units,
+            som_min_hits=solver.som_min_hits, rbf_width=solver.rbf_width, leaves=st["leaves"],
             mean_leaf=float(np.mean(st["leaf_sizes"])), leaves_unproven=st["leaves_unproven"],
             noise_frac=st["noise_frac"], partitions=json.dumps(st["partitions"]),
             t_cluster=st["t_cluster"], t_exact=st["t_exact"], max_depth=st["max_depth"],
@@ -84,6 +100,9 @@ def main():
     ap.add_argument("--data", nargs="+", default=["data/tsplib", "data/synthetic"])
     ap.add_argument("--out", default="results/benchmark.csv")
     ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--only", help="solo los métodos cuyo nombre contiene esta expresión regular")
+    ap.add_argument("--append", action="store_true",
+                    help="conserva del CSV existente las filas de los demás métodos")
     args = ap.parse_args()
 
     jobs = []
@@ -91,9 +110,17 @@ def main():
         refs = json.loads((d / "optima.json").read_text())
         for name, ref in refs.items():
             for exp, method, kw, polish in tasks():
+                if args.only and not re.search(args.only, method):
+                    continue
                 jobs.append(delayed(run)(d / f"{name}.tsp", ref, exp, method, kw, polish))
     rows = Parallel(n_jobs=args.jobs, verbose=1)(jobs)
-    df = pd.DataFrame(rows).sort_values(["exp", "n", "instance", "method"])
+    df = pd.DataFrame(rows)
+    if args.append and Path(args.out).exists():
+        old = pd.read_csv(args.out)
+        if args.only:
+            old = old[~old.method.str.contains(args.only, regex=True)]
+        df = pd.concat([old, df], ignore_index=True)
+    df = df.sort_values(["exp", "n", "instance", "method"], kind="stable")
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(args.out, index=False)
     print(f"{len(df)} filas -> {args.out}")
