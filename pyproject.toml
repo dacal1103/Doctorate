@@ -7,7 +7,7 @@ name = "dbscan-huff-tsp"
 version = "0.1.0"
 description = "Metaheurística de descomposición recursiva DBSCAN + Huff + solver exacto para el TSP"
 requires-python = ">=3.10"
-dependencies = ["numpy", "scipy>=1.9", "scikit-learn"]
+dependencies = ["numpy", "scipy>=1.9", "scikit-learn", "numba"]
 
 [project.optional-dependencies]
 bench = ["elkai", "matplotlib", "pandas", "pytest"]

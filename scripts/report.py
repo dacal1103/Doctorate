@@ -11,6 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from scipy.stats import wilcoxon
 
 BLUE, ORANGE, AQUA, GRAY = "#257de0", "#f47230", "#00b894", "#c2c2c2"
 INK, INK2, GRID = "#191919", "#666666", "#e7e7e7"
@@ -26,6 +27,10 @@ ORDER = [DBH, "DBSCAN+Huff (camino)", DBH + " + 2-opt", SOM, SOM + " + 2-opt",
          KM, "NN", "NN + 2-opt", "LKH"]
 # El color sigue al método en todas las figuras.
 SERIES = [(DBH, BLUE), (KM, ORANGE), (SOM, AQUA)]
+ILS = "SOM+RBF + ventanas + ILS"
+META = ["SOM+RBF + ventanas", "DBSCAN+Huff + ventanas", "NN + ventanas",
+        ILS, "DBSCAN+Huff + ventanas + ILS", "NN + ventanas + ILS",
+        "Recocido simulado", "Colonia de hormigas (MMAS)", "Genético memético"]
 
 
 def md_table(df, fmt="{:.2f}"):
@@ -55,6 +60,28 @@ def fig_methods(main, out):
                  fontsize=14, fontweight="bold")
     handles = [plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color=GRAY)]
     ax.legend(handles, ["Métodos propuestos", "Referencias"], frameon=False, loc="upper right")
+    fig.tight_layout()
+    fig.savefig(out)
+    plt.close(fig)
+
+
+def fig_meta(mean, out, n_inst):
+    mean = mean.sort_values()
+    ours = ["ventanas" in m for m in mean.index]
+    fig, ax = plt.subplots(figsize=(7.5, 6))
+    y = np.arange(len(mean))
+    ax.barh(y, mean.values, height=0.5, color=[BLUE if o else GRAY for o in ours])
+    for yi, v in zip(y, mean.values):
+        ax.text(v + 0.12, yi, f"{v:.2f} %", va="center", color=INK, fontsize=12)
+    ax.set_yticks(y, mean.index, color=INK)
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    ax.set_xlim(0, mean.max() * 1.18)
+    ax.set_xlabel("Distancia media al óptimo (%), menos es mejor")
+    ax.set_title(f"Con ciclo de mejora, frente a metaheurísticas clásicas ({n_inst} instancias)",
+                 loc="left", fontsize=13, fontweight="bold")
+    handles = [plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color=GRAY)]
+    ax.legend(handles, ["Ciclo de mejora propuesto", "Referencias"], frameon=False, loc="lower right")
     fig.tight_layout()
     fig.savefig(out)
     plt.close(fig)
@@ -143,6 +170,49 @@ def main(csv, out):
     md += ["Fracción media de nodos reasignados con la función radial:\n", md_table(t, "{:.3f}"), ""]
     path = df[(df.exp == "som") & (df.method == "SOM+RBF (camino)")].gap.mean()
     md += [f"SOM + RBF con unión por camino (configuración base): gap medio {path:.2f} %.", ""]
+
+    mt = df[df.exp == "meta"]
+    if len(mt):
+        per = mt.groupby(["instance", "method"]).gap.agg(["mean", "min", "std"]).reset_index()
+        tab = per.pivot(index="instance", columns="method", values="mean").loc[order, META]
+        tab["LKH"] = main_[main_.method == "LKH"].set_index("instance").gap.loc[order]
+        full = tab.copy()
+        full.loc["**media**"] = full.mean()
+        md += ["## Ciclo de mejora frente a metaheurísticas clásicas, a igual tiempo\n",
+               "Gap (%) medio de las corridas de cada instancia. Los métodos con ILS y las tres "
+               "metaheurísticas clásicas reciben el mismo tiempo por instancia; `+ ventanas` sin "
+               "ILS es determinista y se detiene sola. LKH se muestra como referencia.\n",
+               md_table(full), ""]
+        tm = mt.groupby(["method", "instance"]).time.mean().groupby("method").sum()
+        res = pd.DataFrame({
+            "gap_medio": tab[META].mean(),
+            "gap_mejor_corrida": per.pivot(index="instance", columns="method", values="min")[META].mean(),
+            "desv_entre_corridas": per.pivot(index="instance", columns="method", values="std")[META].mean(),
+            "tiempo_total_s": tm.loc[META],
+            "corridas_por_instancia": mt.groupby("method").seed.nunique().loc[META],
+        })
+        md += ["### Resumen\n", md_table(res), ""]
+        rows = []
+        for m in META:
+            if m == ILS:
+                continue
+            a, b = tab[ILS], tab[m]
+            pv = wilcoxon(a, b).pvalue if (a != b).any() else 1.0
+            rows.append({"método": m, "gana SOM+RBF+ILS": int((a < b - 1e-9).sum()),
+                         "empates": int(((a - b).abs() <= 1e-9).sum()),
+                         "pierde": int((a > b + 1e-9).sum()), "p (Wilcoxon)": pv})
+        md += [f"### {ILS} contra cada método (prueba de Wilcoxon pareada por instancia)\n",
+               md_table(pd.DataFrame(rows).set_index("método"), "{:.4f}"), ""]
+        fig_meta(tab.mean(), out / "comparacion_metaheuristicas.png", len(order))
+
+    wd = df[df.exp == "window"]
+    if len(wd):
+        t = wd.groupby("window").agg(gap_medio=("gap", "mean"), tiempo_total_s=("time", "sum"),
+                                     ventanas_resueltas=("windows", "sum"))
+        t.index = t.index.astype(int)
+        t["ventanas_resueltas"] = t["ventanas_resueltas"].astype(int)
+        md += ["## Sensibilidad al tamaño de la ventana exacta (SOM+RBF + ventanas, sin ILS)\n",
+               md_table(t), ""]
 
     (out / "summary.md").write_text("\n".join(md))
     fig_methods(main_, out / "gap_por_metodo.png")

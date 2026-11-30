@@ -27,6 +27,7 @@ from scipy.spatial.distance import cdist
 
 from .clustering import partition_dbscan_huff, partition_kmeans, partition_som_rbf
 from .exact import solve_exact
+from .refine import refine
 
 
 def tour_length(X, tour, rounded: bool = False) -> float:
@@ -106,6 +107,10 @@ class DBSCANHuffTSP:
         del número medio de nodos por neurona; las demás se disuelven.
     rbf_width : anchura de la función radial con la que se reasignan los nodos de las
         neuronas disueltas (``"cluster"`` o ``"common"``).
+    window : si es > 0, tras construir el tour se aplica el ciclo de mejora: se
+        reoptimizan de forma exacta ventanas de hasta ``window`` nodos (ver ``refine``).
+    kicks_per_node, time_limit, kick_segment : búsqueda local iterada sobre ese ciclo;
+        ``time_limit`` es el tiempo total del método, construcción incluida.
     join : ``"merge"`` o ``"path"``; cómo se unen los clústeres (ver arriba).
     round_dist : resolver los subproblemas con distancias redondeadas (TSPLIB EUC_2D).
     """
@@ -115,7 +120,9 @@ class DBSCANHuffTSP:
                  huff_dist: str = "centroid", huff_mode: str = "argmax",
                  partition: str = "dbscan_huff", round_dist: bool = False,
                  join: str = "merge", milp_time_limit: float = 60.0, seed: int = 0,
-                 som_units: int = 9, som_min_hits: float = 0.5, rbf_width: str = "cluster"):
+                 som_units: int = 9, som_min_hits: float = 0.5, rbf_width: str = "cluster",
+                 window: int = 0, kicks_per_node: float = 0.0, time_limit: float | None = None,
+                 kick_segment: int = 200):
         if max_exact < 3:
             raise ValueError("max_exact debe ser >= 3")
         self.max_exact = max_exact
@@ -134,6 +141,10 @@ class DBSCANHuffTSP:
         self.som_units = som_units
         self.som_min_hits = som_min_hits
         self.rbf_width = rbf_width
+        self.window = window
+        self.kicks_per_node = kicks_per_node
+        self.time_limit = time_limit
+        self.kick_segment = kick_segment
 
     # ------------------------------------------------------------------ API
     def solve(self, coords) -> Result:
@@ -154,9 +165,15 @@ class DBSCANHuffTSP:
         else:
             raise ValueError(f"join desconocido: {self.join}")
         tour = np.asarray(tour, dtype=int)
+        st = self._st
+        st["t_build"] = time.perf_counter() - t0
+        if self.window:  # ciclo de mejora: ventanas exactas (+ búsqueda local iterada)
+            left = None if self.time_limit is None else max(0.0, self.time_limit - st["t_build"])
+            tour, info = refine(X, tour, self.window, self.kicks_per_node, left,
+                                self.kick_segment, self.round_dist, self.seed)
+            st.update(info)
         if len(tour) != n or len(np.unique(tour)) != n:
             raise RuntimeError("el tour construido no es una permutación válida")
-        st = self._st
         st["time"] = time.perf_counter() - t0
         st["noise_frac"] = st["noise_points"] / max(1, st["partition_points"])
         return Result(tour, tour_length(X, tour, self.round_dist), st)
