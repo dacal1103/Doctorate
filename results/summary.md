@@ -186,3 +186,70 @@ Fracción media de nodos reasignados con la función radial:
 | 25 | 0.000 | 0.018 | 0.196 |
 
 SOM + RBF con unión por camino (configuración base): gap medio 20.07 %.
+
+## Ciclo de mejora frente a metaheurísticas clásicas, a igual tiempo
+
+Gap (%) medio de las corridas de cada instancia. Los métodos con ILS y las tres metaheurísticas clásicas reciben el mismo tiempo por instancia; `+ ventanas` sin ILS es determinista y se detiene sola. LKH se muestra como referencia.
+
+| instance | SOM+RBF + ventanas | DBSCAN+Huff + ventanas | NN + ventanas | SOM+RBF + ventanas + ILS | DBSCAN+Huff + ventanas + ILS | NN + ventanas + ILS | Recocido simulado | Colonia de hormigas (MMAS) | Genético memético | LKH |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| berlin52 | 5.86 | 0.00 | 2.82 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 | 0.00 |
+| eil76 | 3.53 | 2.23 | 2.04 | 0.00 | 0.00 | 0.00 | 0.81 | 0.00 | 0.00 | 0.00 |
+| kroA100 | 3.48 | 3.63 | 2.29 | 0.07 | 0.07 | 0.04 | 0.56 | 0.00 | 0.00 | 0.00 |
+| ch150 | 2.76 | 4.15 | 1.18 | 0.24 | 0.37 | 0.40 | 0.34 | 0.00 | 0.00 | 0.00 |
+| kroA200 | 4.26 | 3.17 | 2.40 | 0.20 | 0.00 | 0.00 | 0.58 | 0.00 | 0.00 | 0.00 |
+| pr226 | 5.83 | 10.46 | 1.88 | 0.00 | 0.18 | 0.00 | 0.22 | 0.00 | 0.00 | 0.00 |
+| a280 | 7.10 | 8.49 | 4.73 | 0.27 | 0.30 | 0.30 | 0.34 | 0.00 | 0.00 | 0.00 |
+| lin318 | 4.06 | 5.16 | 8.70 | 0.41 | 0.97 | 0.54 | 1.14 | 0.30 | 0.11 | 0.27 |
+| fl417 | 5.80 | 7.43 | 2.44 | 0.26 | 0.75 | 1.25 | 2.04 | 0.22 | 0.00 | 0.00 |
+| pr439 | 7.62 | 3.59 | 9.67 | 2.31 | 0.79 | 2.73 | 1.11 | 0.02 | 0.00 | 0.00 |
+| pcb442 | 6.81 | 4.70 | 0.80 | 0.16 | 0.00 | 0.39 | 0.52 | 0.21 | 0.27 | 0.00 |
+| d493 | 4.18 | 5.02 | 4.76 | 0.53 | 0.83 | 0.54 | 0.44 | 0.42 | 0.08 | 0.00 |
+| C500 | 7.59 | 12.98 | 12.63 | 0.84 | 0.81 | 0.85 | 3.56 | 0.33 | 0.00 | 0.00 |
+| u574 | 5.44 | 4.93 | 3.06 | 0.87 | 0.31 | 0.92 | 0.96 | 0.33 | 0.07 | 0.00 |
+| rat783 | 4.64 | 5.04 | 2.75 | 0.31 | 0.62 | 0.55 | 1.08 | 0.74 | 0.31 | 0.00 |
+| C1000 | 7.34 | 9.41 | 7.68 | 1.93 | 2.10 | 1.47 | 3.23 | 1.82 | 1.16 | 0.00 |
+| pr1002 | 6.73 | 5.27 | 3.86 | 0.70 | 0.57 | 1.10 | 0.90 | 2.04 | 0.20 | 0.00 |
+| u1060 | 5.59 | 5.68 | 7.10 | 0.84 | 0.89 | 0.48 | 1.29 | 2.55 | 0.14 | 0.00 |
+| d1291 | 11.71 | 8.42 | 11.18 | 2.44 | 2.23 | 3.36 | 3.35 | 0.35 | 0.46 | 0.00 |
+| fl1400 | 4.43 | 9.20 | 12.24 | 0.48 | 3.68 | 5.20 | 5.52 | 1.20 | 0.29 | 0.18 |
+| fl1577 | 13.08 | 9.37 | 12.78 | 1.56 | 1.63 | 5.26 | 7.25 | 1.21 | 0.29 | 0.06 |
+| C2000 | 7.41 | 5.78 | 7.24 | 2.19 | 1.62 | 1.00 | 1.35 | 3.54 | 1.06 | 0.00 |
+| pr2392 | 6.75 | 5.10 | 5.61 | 1.09 | 0.83 | 0.92 | 0.88 | 3.59 | 0.46 | 0.00 |
+| **media** | 6.18 | 6.05 | 5.65 | 0.77 | 0.85 | 1.19 | 1.63 | 0.82 | 0.21 | 0.02 |
+
+### Resumen
+
+| method | gap_medio | gap_mejor_corrida | desv_entre_corridas | tiempo_total_s | corridas_por_instancia |
+|---|---:|---:|---:|---:|---:|
+| SOM+RBF + ventanas | 6.18 | 6.18 | – | 6.87 | 1 |
+| DBSCAN+Huff + ventanas | 6.05 | 6.05 | – | 21.83 | 1 |
+| NN + ventanas | 5.65 | 5.65 | – | 4.67 | 1 |
+| SOM+RBF + ventanas + ILS | 0.77 | 0.53 | 0.30 | 336.60 | 3 |
+| DBSCAN+Huff + ventanas + ILS | 0.85 | 0.57 | 0.35 | 336.46 | 3 |
+| NN + ventanas + ILS | 1.19 | 0.79 | 0.46 | 336.51 | 3 |
+| Recocido simulado | 1.63 | 1.04 | 0.64 | 335.51 | 3 |
+| Colonia de hormigas (MMAS) | 0.82 | 0.72 | 0.11 | 335.62 | 3 |
+| Genético memético | 0.21 | 0.13 | 0.10 | 335.48 | 3 |
+
+### SOM+RBF + ventanas + ILS contra cada método (prueba de Wilcoxon pareada por instancia)
+
+| método | gana SOM+RBF+ILS | empates | pierde | p (Wilcoxon) |
+|---|---:|---:|---:|---:|
+| SOM+RBF + ventanas | 23 | 0 | 0 | 0.0000 |
+| DBSCAN+Huff + ventanas | 22 | 1 | 0 | 0.0000 |
+| NN + ventanas | 23 | 0 | 0 | 0.0000 |
+| DBSCAN+Huff + ventanas + ILS | 11 | 3 | 9 | 0.8813 |
+| NN + ventanas + ILS | 14 | 3 | 6 | 0.1454 |
+| Recocido simulado | 18 | 1 | 4 | 0.0050 |
+| Colonia de hormigas (MMAS) | 7 | 3 | 13 | 0.7089 |
+| Genético memético | 2 | 3 | 18 | 0.0002 |
+
+## Sensibilidad al tamaño de la ventana exacta (SOM+RBF + ventanas, sin ILS)
+
+| window | gap_medio | tiempo_total_s | ventanas_resueltas |
+|---|---:|---:|---:|
+| 8 | 7.56 | 3.18 | 56697 |
+| 10 | 6.18 | 7.02 | 56828 |
+| 12 | 5.15 | 27.27 | 60614 |
+| 14 | 4.54 | 113.88 | 53339 |

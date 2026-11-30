@@ -38,7 +38,8 @@ def md_table(df, fmt="{:.2f}"):
     lines = ["| " + " | ".join(cols) + " |",
              "|" + "|".join(["---"] + ["---:"] * len(df.columns)) + "|"]
     for idx, row in df.astype(object).iterrows():
-        cells = [fmt.format(v) if isinstance(v, (float, np.floating)) else str(v) for v in row]
+        cells = ["–" if isinstance(v, (float, np.floating)) and np.isnan(v)
+                 else fmt.format(v) if isinstance(v, (float, np.floating)) else str(v) for v in row]
         lines.append("| " + " | ".join([str(idx)] + cells) + " |")
     return "\n".join(lines)
 
@@ -78,11 +79,12 @@ def fig_meta(mean, out, n_inst):
     ax.grid(axis="y", visible=False)
     ax.set_xlim(0, mean.max() * 1.18)
     ax.set_xlabel("Distancia media al óptimo (%), menos es mejor")
-    ax.set_title(f"Con ciclo de mejora, frente a metaheurísticas clásicas ({n_inst} instancias)",
-                 loc="left", fontsize=13, fontweight="bold")
+    fig.suptitle(f"Gap medio con el ciclo de mejora, a igual tiempo ({n_inst} instancias)",
+                 x=0.02, ha="left", fontsize=14, fontweight="bold")
     handles = [plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color=GRAY)]
-    ax.legend(handles, ["Ciclo de mejora propuesto", "Referencias"], frameon=False, loc="lower right")
-    fig.tight_layout()
+    ax.legend(handles, ["Ciclo de mejora propuesto", "Referencias"], frameon=False,
+              loc="center right")
+    fig.tight_layout(rect=(0, 0, 1, 0.97))
     fig.savefig(out)
     plt.close(fig)
 
